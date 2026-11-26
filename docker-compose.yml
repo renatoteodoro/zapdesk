@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: zapdesk
+      POSTGRES_PASSWORD: zapdesk
+      POSTGRES_DB: zapdesk
+    ports:
+      - "5432:5432"
+    volumes:
+      - dados_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zapdesk"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://zapdesk:zapdesk@db:5432/zapdesk
+      WEBHOOK_KEY: ${WEBHOOK_KEY:-troque-esta-chave}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  n8n:
+    image: n8nio/n8n:latest
+    environment:
+      N8N_PORT: 5678
+      N8N_SECURE_COOKIE: "false"
+      GENERIC_TIMEZONE: America/Sao_Paulo
+    ports:
+      - "5678:5678"
+    volumes:
+      - dados_n8n:/home/node/.n8n
+
+volumes:
+  dados_db:
+  dados_n8n:

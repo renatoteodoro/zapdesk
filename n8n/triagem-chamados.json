@@ -1,0 +1,156 @@
+{
+  "name": "ZapDesk - triagem de chamados",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "zapdesk",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-entrada",
+      "name": "Webhook do canal",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-460, 300],
+      "webhookId": "zapdesk"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/webhook/mensagem",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "X-Webhook-Key", "value": "={{ $env.ZAPDESK_WEBHOOK_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "chama-api",
+      "name": "Abrir chamado na API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-220, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "version": 2 },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.prioridade }}",
+                    "rightValue": "P1",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "P1"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "version": 2 },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.prioridade }}",
+                    "rightValue": "P2",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "P2"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "id": "roteia",
+      "name": "Roteia por prioridade",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [20, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/SUBSTITUA",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: 'P1 aberto: ' + $json.categoria + ' de ' + $json.categoria + ' - ticket ' + $json.ticket_id }) }}",
+        "options": {}
+      },
+      "id": "avisa-p1",
+      "name": "Avisar P1 no Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [280, 160]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=http://api:8000/tickets/{{ $json.ticket_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Content-Type", "value": "application/json" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ responsavel: 'plantao-nivel-1' }) }}",
+        "options": {}
+      },
+      "id": "atribui-p2",
+      "name": "Atribuir P2 ao plantao",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [280, 380]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, ticket_id: $json.ticket_id, resposta: $json.resposta_sugerida }) }}",
+        "options": {}
+      },
+      "id": "responde",
+      "name": "Responder ao canal",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [560, 300]
+    },
+    {
+      "parameters": {
+        "content": "## ZapDesk\n\n1. Recebe mensagem do canal\n2. Chama a API que classifica e abre o chamado\n3. Roteia por prioridade\n4. Notifica e atribui\n5. Responde ao canal\n\nAjuste a URL da API e as credenciais do Slack antes de ativar."
+      },
+      "id": "nota",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-460, -40]
+    }
+  ],
+  "connections": {
+    "Webhook do canal": { "main": [[{ "node": "Abrir chamado na API", "type": "main", "index": 0 }]] },
+    "Abrir chamado na API": { "main": [[{ "node": "Roteia por prioridade", "type": "main", "index": 0 }]] },
+    "Roteia por prioridade": {
+      "main": [
+        [{ "node": "Avisar P1 no Slack", "type": "main", "index": 0 }],
+        [{ "node": "Atribuir P2 ao plantao", "type": "main", "index": 0 }],
+        [{ "node": "Responder ao canal", "type": "main", "index": 0 }]
+      ]
+    },
+    "Avisar P1 no Slack": { "main": [[{ "node": "Responder ao canal", "type": "main", "index": 0 }]] },
+    "Atribuir P2 ao plantao": { "main": [[{ "node": "Responder ao canal", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}
